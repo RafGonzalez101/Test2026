@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BLOCK3D — 3D Tetris</title>
+<style>
+  :root {
+    --bg-0: #07080f;
+    --bg-1: #0d1020;
+    --bg-2: #161a30;
+    --panel: rgba(18, 22, 44, 0.78);
+    --border: #2a3057;
+    --text-1: #eef1ff;
+    --text-2: #9aa3cf;
+    --text-3: #5a628f;
+    --accent: #4fd1ff;
+    --accent-2: #b86bff;
+    --gold: #ffce4f;
+    --good: #46e08a;
+    --bad: #ff5c7a;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% -10%, #1a1f45 0%, var(--bg-0) 55%);
+    color: var(--text-1);
+    font-family: var(--font);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #app { position: relative; width: 100vw; height: 100vh; }
+
+  canvas#scene { position: absolute; inset: 0; display: block; }
+
+  /* ---------- HUD ---------- */
+  .hud {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    display: grid;
+    grid-template-columns: 240px 1fr 240px;
+    grid-template-rows: auto 1fr auto;
+    padding: 22px;
+    gap: 18px;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    pointer-events: auto;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.45);
+  }
+
+  .panel h3 {
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--text-3);
+    margin-bottom: 10px;
+    font-weight: 700;
+  }
+
+  /* top bar */
+  .topbar {
+    grid-column: 1 / 4;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .brand small {
+    -webkit-text-fill-color: var(--text-3);
+    font-size: 10px; letter-spacing: 2px; font-weight: 600;
+  }
+  .user-chip {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--bg-2); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 14px 6px 6px;
+    font-size: 13px; pointer-events: auto;
+  }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 800; font-size: 13px;
+    color: #07080f;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+
+  .col-left  { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 18px; align-self: start; }
+  .col-right { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; gap: 18px; align-self: start; }
+
+  .stat-row { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 0; }
+  .stat-row .label { color: var(--text-2); font-size: 13px; }
+  .stat-row .val { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-row .val.small { font-size: 18px; }
+  .accent { color: var(--accent); }
+  .gold { color: var(--gold); }
+
+  .preview-box {
+    width: 100%; height: 96px;
+    background: var(--bg-0);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: grid; place-items: center;
+  }
+  canvas.mini { width: 100%; height: 100%; }
+
+  .controls-hint { font-size: 11.5px; color: var(--text-3); line-height: 1.9; }
+  .controls-hint b { color: var(--text-2); font-weight: 700; }
+  .controls-hint kbd {
+    background: var(--bg-2); border: 1px solid var(--border);
+    border-radius: 5px; padding: 1px 6px; font-family: inherit;
+    font-size: 11px; color: var(--text-1);
+  }
+
+  /* bottom bar */
+  .bottombar {
+    grid-column: 1 / 4; grid-row: 3;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+  }
+
+  button.btn {
+    pointer-events: auto;
+    font-family: var(--font);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    color: var(--text-1);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 20px;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  button.btn:hover { background: #1e2444; border-color: #3a4475; transform: translateY(-1px); }
+  button.btn:active { transform: translateY(0); }
+  button.btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #07080f; border: none;
+  }
+  button.btn.primary:hover { filter: brightness(1.1); }
+  button.btn.ghost { background: transparent; }
+  button.btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+  /* ---------- Overlays / modals ---------- */
+  .overlay {
+    position: absolute; inset: 0;
+    background: rgba(5, 6, 14, 0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: grid; place-items: center;
+    z-index: 50;
+  }
+  .overlay.hidden { display: none; }
+
+  .modal {
+    width: min(480px, 92vw);
+    background: linear-gradient(180deg, var(--bg-1), var(--bg-0));
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 34px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+  }
+  .modal-title {
+    font-size: 26px; font-weight: 800; letter-spacing: 1px; margin-bottom: 6px;
+  }
+  .modal-sub { color: var(--text-2); font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 7px; letter-spacing: .5px; }
+  .field input {
+    width: 100%; font-family: var(--font); font-size: 15px;
+    color: var(--text-1); background: var(--bg-2);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; outline: none; transition: border .15s;
+  }
+  .field input:focus { border-color: var(--accent); }
+
+  .user-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; max-height: 230px; overflow-y: auto; }
+  .user-item {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px 14px; cursor: pointer;
+    transition: all .15s;
+  }
+  .user-item:hover { border-color: var(--accent); background: #1a2040; }
+  .user-item .meta { flex: 1; }
+  .user-item .uname { font-weight: 700; font-size: 15px; }
+  .user-item .ustats { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+  .user-item .resume-tag {
+    font-size: 10px; font-weight: 700; letter-spacing: .5px;
+    color: var(--good); border: 1px solid var(--good);
+    border-radius: 6px; padding: 3px 7px;
+  }
+  .user-item .del {
+    color: var(--text-3); font-size: 18px; line-height: 1;
+    padding: 4px 8px; border-radius: 8px;
+  }
+  .user-item .del:hover { color: var(--bad); background: rgba(255,92,122,.12); }
+
+  .row { display: flex; gap: 10px; }
+  .row .btn { flex: 1; }
+  .modal .big { width: 100%; justify-content: center; margin-top: 4px; padding: 14px; font-size: 15px; }
+
+  .divider { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 11px; letter-spacing: 1px; margin: 18px 0; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+  .gameover-score { text-align: center; margin: 18px 0 26px; }
+  .gameover-score .big-num { font-size: 52px; font-weight: 800; line-height: 1; }
+  .gameover-score .lbl { color: var(--text-3); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; margin-top: 6px; }
+  .badge-new {
+    display: inline-block; margin-top: 10px; font-size: 11px; font-weight: 800;
+    letter-spacing: 1px; color: var(--gold); border: 1px solid var(--gold);
+    border-radius: 999px; padding: 4px 12px;
+  }
+
+  .toast {
+    position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%);
+    background: var(--bg-2); border: 1px solid var(--border);
+    color: var(--text-1); font-size: 13px; font-weight: 600;
+    padding: 10px 18px; border-radius: 10px; z-index: 60;
+    opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-6px); }
+
+  .paused-banner {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 40px; font-weight: 800; letter-spacing: 6px; color: var(--text-1);
+    text-shadow: 0 4px 30px rgba(0,0,0,.6); z-index: 40; pointer-events: none;
+  }
+  .hidden { display: none !important; }
+
+  .scoreboard-list { display: flex; flex-direction: column; gap: 6px; }
+  .sb-item { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .sb-item .rank { width: 18px; color: var(--text-3); font-weight: 700; }
+  .sb-item .nm { flex: 1; color: var(--text-2); }
+  .sb-item .sc { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sb-item.me .nm { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <!-- In-game HUD -->
+  <div class="hud" id="hud">
+    <div class="topbar">
+      <div class="brand">◼ BLOCK3D <small>3D&nbsp;TETRIS</small></div>
+      <div class="user-chip">
+        <span class="avatar" id="hudAvatar">?</span>
+        <span id="hudUser">Guest</span>
+      </div>
+    </div>
+
+    <div class="col-left">
+      <div class="panel">
+        <h3>Score</h3>
+        <div class="stat-row"><span class="label">Points</span><span class="val accent" id="statScore">0</span></div>
+        <div class="stat-row"><span class="label">Lines</span><span class="val small" id="statLines">0</span></div>
+        <div class="stat-row"><span class="label">Level</span><span class="val small" id="statLevel">1</span></div>
+        <div class="stat-row"><span class="label">Best</span><span class="val small gold" id="statBest">0</span></div>
+      </div>
+      <div class="panel">
+        <h3>Hold &nbsp;<span style="color:var(--text-3);font-weight:600;">(C)</span></h3>
+        <div class="preview-box"><canvas class="mini" id="holdCanvas"></canvas></div>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <div class="panel">
+        <h3>Next</h3>
+        <div class="preview-box"><canvas class="mini" id="nextCanvas"></canvas></div>
+      </div>
+      <div class="panel">
+        <h3>Controls</h3>
+        <div class="controls-hint">
+          <b>← →</b> move &nbsp; <b>↓</b> soft drop<br>
+          <kbd>↑</kbd> / <kbd>X</kbd> rotate CW<br>
+          <kbd>Z</kbd> rotate CCW<br>
+          <kbd>Space</kbd> hard drop<br>
+          <kbd>C</kbd> hold &nbsp; <kbd>P</kbd> pause
+        </div>
+      </div>
+    </div>
+
+    <div class="bottombar">
+      <button class="btn" id="btnPause">⏸ Pause</button>
+      <button class="btn" id="btnSave">💾 Save Game</button>
+      <button class="btn ghost" id="btnQuit">✕ Quit to Menu</button>
+    </div>
+  </div>
+
+  <div class="paused-banner hidden" id="pausedBanner">PAUSED</div>
+  <div class="toast" id="toast"></div>
+
+  <!-- ====== START / LOGIN OVERLAY ====== -->
+  <div class="overlay" id="loginOverlay">
+    <div class="modal">
+      <div class="modal-title">◼ BLOCK3D</div>
+      <div class="modal-sub">A 3D take on the original block-stacking classic. Pick a player to continue, or create a new one.</div>
+
+      <div id="userListWrap">
+        <div class="user-list" id="userList"></div>
+        <div class="divider">OR</div>
+      </div>
+
+      <div class="field">
+        <label for="newUserInput">New player name</label>
+        <input id="newUserInput" type="text" maxlength="14" placeholder="Enter a name…" autocomplete="off" />
+      </div>
+      <button class="btn primary big" id="btnCreateUser">Create Player &amp; Play</button>
+    </div>
+  </div>
+
+  <!-- ====== HOME (after login) ====== -->
+  <div class="overlay hidden" id="homeOverlay">
+    <div class="modal">
+      <div class="modal-title" id="homeTitle">Welcome back</div>
+      <div class="modal-sub" id="homeSub">Ready to drop some blocks?</div>
+
+      <div class="gameover-score" style="margin:0 0 22px;">
+        <div class="row" style="gap:24px;justify-content:center;text-align:center;">
+          <div><div class="big-num gold" style="font-size:34px;" id="homeBest">0</div><div class="lbl">Best</div></div>
+          <div><div class="big-num accent" style="font-size:34px;" id="homeGames">0</div><div class="lbl">Games</div></div>
+          <div><div class="big-num" style="font-size:34px;" id="homeLines">0</div><div class="lbl">Lines</div></div>
+        </div>
+      </div>
+
+      <button class="btn primary big" id="btnResume">▶ Resume Saved Game</button>
+      <button class="btn big" id="btnNewGame" style="margin-top:10px;">＋ New Game</button>
+
+      <div class="panel" style="margin-top:18px;background:var(--bg-0);">
+        <h3>Leaderboard</h3>
+        <div class="scoreboard-list" id="scoreboard"></div>
+      </div>
+
+      <button class="btn ghost big" id="btnSwitchUser" style="margin-top:14px;padding:10px;">Switch Player</button>
+    </div>
+  </div>
+
+  <!-- ====== GAME OVER ====== -->
+  <div class="overlay hidden" id="gameoverOverlay">
+    <div class="modal">
+      <div class="modal-title">Game Over</div>
+      <div class="modal-sub">The stack reached the top. Here's how you did.</div>
+      <div class="gameover-score">
+        <div class="big-num accent" id="goScore">0</div>
+        <div class="lbl">Final Score</div>
+        <div id="goNewBest" class="badge-new hidden">★ NEW PERSONAL BEST</div>
+      </div>
+      <div class="row" style="text-align:center;margin-bottom:22px;">
+        <div style="flex:1;"><div class="val small" id="goLines">0</div><div class="lbl" style="font-size:11px;">Lines</div></div>
+        <div style="flex:1;"><div class="val small" id="goLevel">1</div><div class="lbl" style="font-size:11px;">Level</div></div>
+      </div>
+      <button class="btn primary big" id="btnPlayAgain">↻ Play Again</button>
+      <button class="btn big" id="btnGoHome" style="margin-top:10px;">Back to Menu</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================
+   BLOCK3D — 3D Tetris
+   Layers: (1) Storage/users  (2) Game logic  (3) Three.js render
+   ============================================================ */
+
+// ----------------------------------------------------------------
+// CONSTANTS
+// ----------------------------------------------------------------
+const COLS = 10, ROWS = 20;
+const HIDDEN_ROWS = 0;               // playfield is exactly ROWS tall
+const STORAGE_KEY = 'block3d.users.v1';
+
+// Tetromino definitions. Each shape has 4 rotation states as [x,y] cell lists.
+// y grows downward (row index). Colors are the classic Tetris palette.
+const PIECES = {
+  I: { color: 0x29e6e6, cells: [
+        [[0,1],[1,1],[2,1],[3,1]],
+        [[2,0],[2,1],[2,2],[2,3]],
+        [[0,2],[1,2],[2,2],[3,2]],
+        [[1,0],[1,1],[1,2],[1,3]] ] },
+  O: { color: 0xf3d723, cells: [
+        [[1,0],[2,0],[1,1],[2,1]],
+        [[1,0],[2,0],[1,1],[2,1]],
+        [[1,0],[2,0],[1,1],[2,1]],
+        [[1,0],[2,0],[1,1],[2,1]] ] },
+  T: { color: 0xb14ff0, cells: [
+        [[1,0],[0,1],[1,1],[2,1]],
+        [[1,0],[1,1],[2,1],[1,2]],
+        [[0,1],[1,1],[2,1],[1,2]],
+        [[1,0],[0,1],[1,1],[1,2]] ] },
+  S: { color: 0x3fe06a, cells: [
+        [[1,0],[2,0],[0,1],[1,1]],
+        [[1,0],[1,1],[2,1],[2,2]],
+        [[1,1],[2,1],[0,2],[1,2]],
+        [[0,0],[0,1],[1,1],[1,2]] ] },
+  Z: { color: 0xff4d6a, cells: [
+        [[0,0],[1,0],[1,1],[2,1]],
+        [[2,0],[1,1],[2,1],[1,2]],
+        [[0,1],[1,1],[1,2],[2,2]],
+        [[1,0],[0,1],[1,1],[0,2]] ] },
+  J: { color: 0x3d7bff, cells: [
+        [[0,0],[0,1],[1,1],[2,1]],
+        [[1,0],[2,0],[1,1],[1,2]],
+        [[0,1],[1,1],[2,1],[2,2]],
+        [[1,0],[1,1],[0,2],[1,2]] ] },
+  L: { color: 0xff9d3d, cells: [
+        [[2,0],[0,1],[1,1],[2,1]],
+        [[1,0],[1,1],[1,2],[2,2]],
+        [[0,1],[1,1],[2,1],[0,2]],
+        [[0,0],[1,0],[1,1],[1,2]] ] },
+};
+const PIECE_KEYS = Object.keys(PIECES);
+
+// Scoring per lines cleared (multiplied by level).
+const LINE_SCORES = [0, 100, 300, 500, 800];
+
+// ----------------------------------------------------------------
+// STORAGE LAYER — users & saved games
+// ----------------------------------------------------------------
+const Store = {
+  load() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || { users: {} }; }
+    catch { return { users: {} }; }
+  },
+  save(db) { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); },
+
+  allUsers() {
+    const db = this.load();
+    return Object.values(db.users).sort((a, b) => b.best - a.best || a.name.localeCompare(b.name));
+  },
+  getUser(name) { return this.load().users[name.toLowerCase()] || null; },
+
+  createUser(name) {
+    const db = this.load();
+    const key = name.toLowerCase();
+    if (db.users[key]) return db.users[key];
+    db.users[key] = { name, best: 0, games: 0, totalLines: 0, savedGame: null, created: Date.now() };
+    this.save(db);
+    return db.users[key];
+  },
+  deleteUser(name) {
+    const db = this.load();
+    delete db.users[name.toLowerCase()];
+    this.save(db);
+  },
+  updateUser(name, patch) {
+    const db = this.load();
+    const u = db.users[name.toLowerCase()];
+    if (!u) return;
+    Object.assign(u, patch);
+    this.save(db);
+    return u;
+  },
+  saveGame(name, snapshot) { this.updateUser(name, { savedGame: snapshot }); },
+  clearSave(name) { this.updateUser(name, { savedGame: null }); },
+};
+
+// ----------------------------------------------------------------
+// GAME LOGIC LAYER
+// ----------------------------------------------------------------
+class TetrisGame {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    this.bag = [];
+    this.score = 0;
+    this.lines = 0;
+    this.level = 1;
+    this.over = false;
+    this.holdKey = null;
+    this.holdUsed = false;
+    this.nextKey = this._draw();
+    this.spawn();
+  }
+
+  // 7-bag randomizer
+  _draw() {
+    if (this.bag.length === 0) {
+      this.bag = [...PIECE_KEYS];
+      for (let i = this.bag.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
+      }
+    }
+    return this.bag.pop();
+  }
+
+  spawn(key) {
+    this.curKey = key || this.nextKey;
+    if (!key) this.nextKey = this._draw();
+    this.rot = 0;
+    this.px = 3;
+    this.py = 0;
+    this.holdUsed = false;
+    if (this._collides(this.px, this.py, this.rot)) {
+      this.over = true;
+    }
+  }
+
+  cells(key = this.curKey, rot = this.rot) { return PIECES[key].cells[rot]; }
+  color(key = this.curKey) { return PIECES[key].color; }
+
+  _collides(px, py, rot) {
+    for (const [cx, cy] of this.cells(this.curKey, rot)) {
+      const x = px + cx, y = py + cy;
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && this.grid[y][x]) return true;
+    }
+    return false;
+  }
+
+  move(dx) {
+    if (this.over) return false;
+    if (!this._collides(this.px + dx, this.py, this.rot)) { this.px += dx; return true; }
+    return false;
+  }
+
+  rotate(dir) {
+    if (this.over) return false;
+    const nr = (this.rot + (dir > 0 ? 1 : 3)) % 4;
+    // simple wall-kick attempts
+    for (const dx of [0, -1, 1, -2, 2]) {
+      if (!this._collides(this.px + dx, this.py, nr)) { this.px += dx; this.rot = nr; return true; }
+    }
+    return false;
+  }
+
+  softDrop() {
+    if (this.over) return false;
+    if (!this._collides(this.px, this.py + 1, this.rot)) { this.py++; this.score += 1; return true; }
+    this.lock();
+    return false;
+  }
+
+  hardDrop() {
+    if (this.over) return;
+    let dist = 0;
+    while (!this._collides(this.px, this.py + 1, this.rot)) { this.py++; dist++; }
+    this.score += dist * 2;
+    this.lock();
+  }
+
+  ghostY() {
+    let y = this.py;
+    while (!this._collides(this.px, y + 1, this.rot)) y++;
+    return y;
+  }
+
+  hold() {
+    if (this.over || this.holdUsed) return false;
+    const cur = this.curKey;
+    if (this.holdKey) {
+      const swap = this.holdKey;
+      this.holdKey = cur;
+      this.spawn(swap);
+    } else {
+      this.holdKey = cur;
+      this.spawn();           // pulls from next
+    }
+    this.holdUsed = true;
+    return true;
+  }
+
+  lock() {
+    for (const [cx, cy] of this.cells()) {
+      const x = this.px + cx, y = this.py + cy;
+      if (y >= 0 && y < ROWS) this.grid[y][x] = this.color();
+    }
+    this._clearLines();
+    this.spawn();
+  }
+
+  _clearLines() {
+    let cleared = 0;
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (this.grid[y].every(c => c)) {
+        this.grid.splice(y, 1);
+        this.grid.unshift(Array(COLS).fill(null));
+        cleared++;
+        y++; // recheck same row index
+      }
+    }
+    if (cleared > 0) {
+      this.score += LINE_SCORES[cleared] * this.level;
+      this.lines += cleared;
+      this.level = Math.floor(this.lines / 10) + 1;
+    }
+    return cleared;
+  }
+
+  // gravity interval in ms based on level
+  dropInterval() { return Math.max(80, 800 - (this.level - 1) * 65); }
+
+  // ---- serialization for save/resume ----
+  snapshot() {
+    return {
+      grid: this.grid, score: this.score, lines: this.lines, level: this.level,
+      curKey: this.curKey, nextKey: this.nextKey, holdKey: this.holdKey,
+      bag: this.bag, rot: this.rot, px: this.px, py: this.py, ts: Date.now(),
+    };
+  }
+  restore(s) {
+    this.grid = s.grid; this.score = s.score; this.lines = s.lines; this.level = s.level;
+    this.curKey = s.curKey; this.nextKey = s.nextKey; this.holdKey = s.holdKey;
+    this.bag = s.bag || []; this.rot = s.rot; this.px = s.px; this.py = s.py;
+    this.over = false; this.holdUsed = false;
+  }
+}
+
+// ----------------------------------------------------------------
+// 3D RENDER LAYER (Three.js)
+// ----------------------------------------------------------------
+const Renderer3D = (() => {
+  let scene, camera, renderer, boardGroup, blockGroup;
+  let raf = null, sharedGeo, ghostMat;
+  const matCache = {};
+
+  function init() {
+    const canvas = document.getElementById('scene');
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x07080f, 22, 46);
+
+    camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+
+    // Lights
+    const amb = new THREE.AmbientLight(0x6070a0, 0.65);
+    scene.add(amb);
+    const key = new THREE.DirectionalLight(0xffffff, 0.95);
+    key.position.set(8, 18, 14);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 1; key.shadow.camera.far = 60;
+    key.shadow.camera.left = -14; key.shadow.camera.right = 14;
+    key.shadow.camera.top = 14; key.shadow.camera.bottom = -22;
+    scene.add(key);
+    const rim = new THREE.PointLight(0x4fd1ff, 0.6, 50);
+    rim.position.set(-12, 6, 10); scene.add(rim);
+    const rim2 = new THREE.PointLight(0xb86bff, 0.5, 50);
+    rim2.position.set(12, -4, 8); scene.add(rim2);
+
+    sharedGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
+    ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, wireframe: false });
+
+    boardGroup = new THREE.Group();
+    blockGroup = new THREE.Group();
+    scene.add(boardGroup);
+    scene.add(blockGroup);
+
+    buildBoard();
+    positionCamera();
+    window.addEventListener('resize', onResize);
+    onResize();
+    loop();
+  }
+
+  // Convert grid (col x, row y) to world coords. Board centered at origin.
+  function worldPos(x, y) {
+    return { x: x - (COLS - 1) / 2, y: -(y - (ROWS - 1) / 2), z: 0 };
+  }
+
+  function buildBoard() {
+    // floor plane behind the well
+    const planeGeo = new THREE.PlaneGeometry(COLS + 1.2, ROWS + 1.2);
+    const planeMat = new THREE.MeshStandardMaterial({ color: 0x0c0f1f, roughness: 0.95, metalness: 0.1 });
+    const plane = new THREE.Mesh(planeGeo, planeMat);
+    plane.position.z = -0.6;
+    plane.receiveShadow = true;
+    boardGroup.add(plane);
+
+    // grid frame
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a3057, roughness: 0.6, metalness: 0.4 });
+    const t = 0.35;
+    // build four border bars manually
+    const addBar = (sx, sy, px, py) => {
+      const g = new THREE.BoxGeometry(sx, sy, 0.5);
+      const m = new THREE.Mesh(g, frameMat);
+      m.position.set(px, py, -0.1);
+      m.castShadow = true; m.receiveShadow = true;
+      boardGroup.add(m);
+    };
+    const halfW = COLS / 2, halfH = ROWS / 2;
+    addBar(COLS + t * 2, t, 0,  halfH + t / 2);   // top
+    addBar(COLS + t * 2, t, 0, -halfH - t / 2);   // bottom
+    addBar(t, ROWS + t * 2, -halfW - t / 2, 0);   // left
+    addBar(t, ROWS + t * 2,  halfW + t / 2, 0);   // right
+
+    // faint grid lines
+    const lm = new THREE.LineBasicMaterial({ color: 0x171c33 });
+    const pts = [];
+    for (let x = 0; x <= COLS; x++) { pts.push(x - halfW, -halfH, -0.3, x - halfW, halfH, -0.3); }
+    for (let y = 0; y <= ROWS; y++) { pts.push(-halfW, y - halfH, -0.3, halfW, y - halfH, -0.3); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    boardGroup.add(new THREE.LineSegments(geo, lm));
+  }
+
+  function material(color) {
+    if (!matCache[color]) {
+      matCache[color] = new THREE.MeshStandardMaterial({
+        color, roughness: 0.35, metalness: 0.25,
+        emissive: color, emissiveIntensity: 0.12,
+      });
+    }
+    return matCache[color];
+  }
+
+  // Render current game state. Called each frame from main loop with game ref.
+  function render(game, opts = {}) {
+    // clear block meshes
+    while (blockGroup.children.length) blockGroup.remove(blockGroup.children[0]);
+    if (!game) return;
+
+    // settled blocks
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const c = game.grid[y][x];
+        if (c) addBlock(x, y, material(c));
+      }
+    }
+
+    if (!game.over) {
+      // ghost
+      const gy = game.ghostY();
+      for (const [cx, cy] of game.cells()) addBlock(game.px + cx, gy + cy, ghostMat, true);
+      // active piece
+      const mat = material(game.color());
+      for (const [cx, cy] of game.cells()) addBlock(game.px + cx, game.py + cy, mat);
+    }
+  }
+
+  function addBlock(x, y, mat, ghost = false) {
+    if (y < 0) return;
+    const m = new THREE.Mesh(sharedGeo, mat);
+    const p = worldPos(x, y);
+    m.position.set(p.x, p.y, p.z);
+    if (!ghost) { m.castShadow = true; m.receiveShadow = true; }
+    blockGroup.add(m);
+  }
+
+  let camAngle = 0;
+  function positionCamera() {
+    camera.position.set(0, 0.5, 26);
+    camera.lookAt(0, 0, 0);
+  }
+
+  function onResize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    // pull camera back on narrow screens so the well always fits
+    camera.position.z = 24 + Math.max(0, (1.2 - w / h)) * 14;
+    camera.updateProjectionMatrix();
+  }
+
+  let tilt = 0;
+  function loop() {
+    raf = requestAnimationFrame(loop);
+    // subtle idle rotation of the whole well for depth
+    tilt += 0.0025;
+    const a = Math.sin(tilt) * 0.12;
+    boardGroup.rotation.y = a;
+    blockGroup.rotation.y = a;
+    boardGroup.rotation.x = -0.06;
+    blockGroup.rotation.x = -0.06;
+    renderer.render(scene, camera);
+  }
+
+  return { init, render };
+})();
+
+// ----------------------------------------------------------------
+// MINI 2D PREVIEW (next / hold) — plain canvas
+// ----------------------------------------------------------------
+function drawMini(canvas, key) {
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!key) return;
+  const cells = PIECES[key].cells[0];
+  const color = '#' + PIECES[key].color.toString(16).padStart(6, '0');
+  // bounds
+  let minX = 9, maxX = -9, minY = 9, maxY = -9;
+  for (const [x, y] of cells) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  const bw = maxX - minX + 1, bh = maxY - minY + 1;
+  const cell = Math.min((w - 16) / bw, (h - 16) / bh, 22);
+  const ox = (w - bw * cell) / 2 - minX * cell;
+  const oy = (h - bh * cell) / 2 - minY * cell;
+  for (const [x, y] of cells) {
+    const px = ox + x * cell, py = oy + y * cell;
+    ctx.fillStyle = color;
+    roundRect(ctx, px + 1, py + 1, cell - 2, cell - 2, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    roundRect(ctx, px + 1, py + 1, cell - 2, (cell - 2) * 0.4, 3);
+    ctx.fill();
+  }
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// ----------------------------------------------------------------
+// APP CONTROLLER — glues UI + game + storage
+// ----------------------------------------------------------------
+const App = {
+  game: null,
+  user: null,
+  dropTimer: 0,
+  lastTime: 0,
+  running: false,
+  paused: false,
+  rafId: null,
+
+  el(id) { return document.getElementById(id); },
+
+  init() {
+    Renderer3D.init();
+    this.bindUI();
+    this.renderUserList();
+    // start the UI render loop (renders 3D each frame; game ticks when running)
+    this.lastTime = performance.now();
+    requestAnimationFrame(this.frame.bind(this));
+  },
+
+  // -------- screens --------
+  show(id) { this.el(id).classList.remove('hidden'); },
+  hide(id) { this.el(id).classList.add('hidden'); },
+
+  toast(msg) {
+    const t = this.el('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => t.classList.remove('show'), 1600);
+  },
+
+  // -------- user management --------
+  renderUserList() {
+    const users = Store.allUsers();
+    const wrap = this.el('userListWrap');
+    const list = this.el('userList');
+    if (users.length === 0) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    list.innerHTML = '';
+    users.forEach(u => {
+      const item = document.createElement('div');
+      item.className = 'user-item';
+      const initial = u.name.charAt(0).toUpperCase();
+      item.innerHTML = `
+        <span class="avatar">${initial}</span>
+        <div class="meta">
+          <div class="uname">${this.esc(u.name)}</div>
+          <div class="ustats">Best ${u.best.toLocaleString()} · ${u.games} games · ${u.totalLines} lines</div>
+        </div>
+        ${u.savedGame ? '<span class="resume-tag">SAVED</span>' : ''}
+        <span class="del" title="Delete player">✕</span>`;
+      item.querySelector('.meta').addEventListener('click', () => this.selectUser(u.name));
+      item.querySelector('.avatar').addEventListener('click', () => this.selectUser(u.name));
+      item.querySelector('.del').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (confirm(`Delete player "${u.name}" and their saved game?`)) {
+          Store.deleteUser(u.name);
+          this.renderUserList();
+        }
+      });
+      list.appendChild(item);
+    });
+  },
+
+  esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },
+
+  selectUser(name) {
+    this.user = Store.getUser(name);
+    this.hide('loginOverlay');
+    this.openHome();
+  },
+
+  createUser() {
+    const input = this.el('newUserInput');
+    const name = input.value.trim();
+    if (!name) { input.focus(); this.toast('Enter a name first'); return; }
+    if (Store.getUser(name)) { this.toast('That name already exists — selecting it'); this.selectUser(name); input.value = ''; return; }
+    this.user = Store.createUser(name);
+    input.value = '';
+    this.hide('loginOverlay');
+    this.openHome();
+  },
+
+  openHome() {
+    this.user = Store.getUser(this.user.name); // refresh
+    this.el('homeTitle').textContent = `Hi, ${this.user.name}`;
+    this.el('homeBest').textContent = this.user.best.toLocaleString();
+    this.el('homeGames').textContent = this.user.games;
+    this.el('homeLines').textContent = this.user.totalLines;
+    this.el('btnResume').disabled = !this.user.savedGame;
+    this.el('btnResume').textContent = this.user.savedGame
+      ? `▶ Resume Saved Game (${this.user.savedGame.score.toLocaleString()} pts)`
+      : '▶ No Saved Game';
+    this.renderLeaderboard();
+    this.updateHudUser();
+    this.show('homeOverlay');
+  },
+
+  renderLeaderboard() {
+    const board = this.el('scoreboard');
+    const top = Store.allUsers().filter(u => u.best > 0).slice(0, 5);
+    if (top.length === 0) { board.innerHTML = '<div class="ustats" style="color:var(--text-3);font-size:12px;">No scores yet — be the first!</div>'; return; }
+    board.innerHTML = top.map((u, i) => `
+      <div class="sb-item ${u.name === this.user.name ? 'me' : ''}">
+        <span class="rank">${i + 1}</span>
+        <span class="nm">${this.esc(u.name)}</span>
+        <span class="sc">${u.best.toLocaleString()}</span>
+      </div>`).join('');
+  },
+
+  updateHudUser() {
+    this.el('hudUser').textContent = this.user.name;
+    this.el('hudAvatar').textContent = this.user.name.charAt(0).toUpperCase();
+  },
+
+  // -------- game lifecycle --------
+  startNewGame() {
+    this.game = new TetrisGame();
+    this.beginPlay();
+  },
+
+  resumeGame() {
+    if (!this.user.savedGame) return;
+    this.game = new TetrisGame();
+    this.game.restore(this.user.savedGame);
+    this.beginPlay();
+    this.toast('Saved game resumed');
+  },
+
+  beginPlay() {
+    this.hide('homeOverlay');
+    this.hide('gameoverOverlay');
+    this.hide('loginOverlay');
+    this.running = true;
+    this.paused = false;
+    this.dropTimer = 0;
+    this.el('pausedBanner').classList.add('hidden');
+    this.el('btnPause').textContent = '⏸ Pause';
+    this.syncHud();
+    this.drawPreviews();
+  },
+
+  endGame() {
+    this.running = false;
+    this.game.over = true;
+    // persist stats
+    const newBest = Math.max(this.user.best, this.game.score);
+    const isNewBest = this.game.score > this.user.best && this.game.score > 0;
+    Store.updateUser(this.user.name, {
+      best: newBest,
+      games: this.user.games + 1,
+      totalLines: this.user.totalLines + this.game.lines,
+      savedGame: null,
+    });
+    this.user = Store.getUser(this.user.name);
+    // game over screen
+    this.el('goScore').textContent = this.game.score.toLocaleString();
+    this.el('goLines').textContent = this.game.lines;
+    this.el('goLevel').textContent = this.game.level;
+    this.el('goNewBest').classList.toggle('hidden', !isNewBest);
+    this.show('gameoverOverlay');
+  },
+
+  togglePause() {
+    if (!this.running) return;
+    this.paused = !this.paused;
+    this.el('pausedBanner').classList.toggle('hidden', !this.paused);
+    this.el('btnPause').textContent = this.paused ? '▶ Resume' : '⏸ Pause';
+  },
+
+  saveAndStay() {
+    if (!this.running || this.game.over) { this.toast('Nothing to save'); return; }
+    Store.saveGame(this.user.name, this.game.snapshot());
+    this.user = Store.getUser(this.user.name);
+    this.toast('💾 Game saved');
+  },
+
+  quitToMenu() {
+    if (this.running && !this.game.over) {
+      if (confirm('Quit to menu? Save your game first with the Save button if you want to keep it.')) {
+        this.running = false;
+        this.openHome();
+      }
+    } else {
+      this.running = false;
+      this.openHome();
+    }
+  },
+
+  switchUser() {
+    this.running = false;
+    this.user = null;
+    this.hide('homeOverlay');
+    this.renderUserList();
+    this.show('loginOverlay');
+  },
+
+  // -------- HUD sync --------
+  syncHud() {
+    if (!this.game) return;
+    this.el('statScore').textContent = this.game.score.toLocaleString();
+    this.el('statLines').textContent = this.game.lines;
+    this.el('statLevel').textContent = this.game.level;
+    this.el('statBest').textContent = Math.max(this.user.best, this.game.score).toLocaleString();
+  },
+
+  drawPreviews() {
+    if (!this.game) return;
+    drawMini(this.el('nextCanvas'), this.game.nextKey);
+    drawMini(this.el('holdCanvas'), this.game.holdKey);
+  },
+
+  // -------- input --------
+  bindUI() {
+    this.el('btnCreateUser').addEventListener('click', () => this.createUser());
+    this.el('newUserInput').addEventListener('keydown', e => { if (e.key === 'Enter') this.createUser(); });
+    this.el('btnResume').addEventListener('click', () => this.resumeGame());
+    this.el('btnNewGame').addEventListener('click', () => this.startNewGame());
+    this.el('btnSwitchUser').addEventListener('click', () => this.switchUser());
+    this.el('btnPlayAgain').addEventListener('click', () => this.startNewGame());
+    this.el('btnGoHome').addEventListener('click', () => this.openHome());
+    this.el('btnPause').addEventListener('click', () => this.togglePause());
+    this.el('btnSave').addEventListener('click', () => this.saveAndStay());
+    this.el('btnQuit').addEventListener('click', () => this.quitToMenu());
+
+    document.addEventListener('keydown', e => this.onKey(e));
+  },
+
+  onKey(e) {
+    if (!this.running) return;
+    const k = e.key;
+    if (k === 'p' || k === 'P') { this.togglePause(); e.preventDefault(); return; }
+    if (this.paused || this.game.over) return;
+
+    let acted = true;
+    switch (k) {
+      case 'ArrowLeft':  this.game.move(-1); break;
+      case 'ArrowRight': this.game.move(1); break;
+      case 'ArrowDown':  this.game.softDrop(); this.dropTimer = 0; break;
+      case 'ArrowUp':
+      case 'x': case 'X': this.game.rotate(1); break;
+      case 'z': case 'Z': this.game.rotate(-1); break;
+      case ' ':          this.game.hardDrop(); this.dropTimer = 0; break;
+      case 'c': case 'C': if (this.game.hold()) this.drawPreviews(); break;
+      default: acted = false;
+    }
+    if (acted) {
+      e.preventDefault();
+      this.syncHud();
+      this.drawPreviews();
+      if (this.game.over) this.endGame();
+    }
+  },
+
+  // -------- main loop --------
+  frame(now) {
+    this.rafId = requestAnimationFrame(this.frame.bind(this));
+    const dt = now - this.lastTime;
+    this.lastTime = now;
+
+    if (this.running && !this.paused && this.game && !this.game.over) {
+      this.dropTimer += dt;
+      const interval = this.game.dropInterval();
+      while (this.dropTimer >= interval) {
+        this.dropTimer -= interval;
+        const moved = this.game.softDrop(); // also locks if it can't move
+        if (!moved) { this.syncHud(); this.drawPreviews(); }
+        if (this.game.over) { this.endGame(); break; }
+      }
+      this.syncHud();
+    }
+
+    // always render the 3D scene (render() handles null / game-over internally)
+    Renderer3D.render(this.game);
+  },
+};
+
+window.addEventListener('DOMContentLoaded', () => App.init());
+</script>
+</body>
+</html>
