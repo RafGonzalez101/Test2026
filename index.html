@@ -257,6 +257,46 @@
   .sb-item .nm { flex: 1; color: var(--text-2); }
   .sb-item .sc { font-weight: 700; font-variant-numeric: tabular-nums; }
   .sb-item.me .nm { color: var(--accent); }
+
+  /* ---------- touch controls ---------- */
+  #scene { touch-action: none; }
+  .touch-pad {
+    display: none;                 /* toggled on via body.show-touch.playing */
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 45;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    pointer-events: none;          /* only the buttons capture touches */
+  }
+  body.show-touch.playing .touch-pad { display: flex; }
+  .tp-group {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .tp-btn {
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    min-width: 58px; height: 58px; padding: 0 16px;
+    display: grid; place-items: center;
+    font-size: 22px; font-weight: 800; line-height: 1;
+    color: var(--text-1);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    user-select: none;
+  }
+  .tp-btn:active { transform: translateY(1px); background: var(--bg-2); border-color: var(--accent); }
+  .tp-btn.tp-hard { font-size: 26px; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -308,6 +348,21 @@
       <button class="btn" id="btnPause">⏸ Pause</button>
       <button class="btn" id="btnSave">💾 Save Game</button>
       <button class="btn ghost" id="btnQuit">✕ Quit to Menu</button>
+    </div>
+  </div>
+
+  <!-- On-screen touch controls (shown on touch devices during play) -->
+  <div class="touch-pad" id="touchPad">
+    <div class="tp-group">
+      <button class="tp-btn" data-act="left" aria-label="Move left">◀</button>
+      <button class="tp-btn" data-act="soft" aria-label="Soft drop">▼</button>
+      <button class="tp-btn" data-act="right" aria-label="Move right">▶</button>
+    </div>
+    <div class="tp-group">
+      <button class="tp-btn" data-act="rotateCCW" aria-label="Rotate counter-clockwise">⟲</button>
+      <button class="tp-btn" data-act="hold" aria-label="Hold piece">HOLD</button>
+      <button class="tp-btn" data-act="rotateCW" aria-label="Rotate clockwise">⟳</button>
+      <button class="tp-btn tp-hard" data-act="hard" aria-label="Hard drop">⤓</button>
     </div>
   </div>
 
@@ -549,12 +604,24 @@ class TetrisGame {
     return false;
   }
 
-  softDrop() {
+  // Move the piece down one row, locking if it can't. `award` adds the
+  // 1-point soft-drop bonus — true only for player-initiated drops.
+  _descend(award) {
     if (this.over) return false;
-    if (!this._collides(this.px, this.py + 1, this.rot)) { this.py++; this.score += 1; return true; }
+    if (!this._collides(this.px, this.py + 1, this.rot)) {
+      this.py++;
+      if (award) this.score += 1;
+      return true;
+    }
     this.lock();
     return false;
   }
+
+  // Player soft drop — scores 1 point per cell.
+  softDrop() { return this._descend(true); }
+
+  // Automatic gravity tick — no points awarded.
+  gravityStep() { return this._descend(false); }
 
   hardDrop() {
     if (this.over) return;
@@ -925,6 +992,7 @@ const App = {
   },
 
   openHome() {
+    document.body.classList.remove('playing');
     this.user = Store.getUser(this.user.name); // refresh
     this.el('homeTitle').textContent = `Hi, ${this.user.name}`;
     this.el('homeBest').textContent = this.user.best.toLocaleString();
@@ -979,12 +1047,14 @@ const App = {
     this.dropTimer = 0;
     this.el('pausedBanner').classList.add('hidden');
     this.el('btnPause').textContent = '⏸ Pause';
+    document.body.classList.add('playing');
     this.syncHud();
     this.drawPreviews();
   },
 
   endGame() {
     this.running = false;
+    document.body.classList.remove('playing');
     this.game.over = true;
     // persist stats
     const newBest = Math.max(this.user.best, this.game.score);
@@ -1032,6 +1102,7 @@ const App = {
 
   switchUser() {
     this.running = false;
+    document.body.classList.remove('playing');
     this.user = null;
     this.hide('homeOverlay');
     this.renderUserList();
@@ -1067,6 +1138,74 @@ const App = {
     this.el('btnQuit').addEventListener('click', () => this.quitToMenu());
 
     document.addEventListener('keydown', e => this.onKey(e));
+    this.bindTouch();
+  },
+
+  // Touch input: on-screen buttons + swipe gestures on the playfield.
+  bindTouch() {
+    // Reveal the touch pad on coarse-pointer devices, or after any real touch.
+    const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if (coarse) document.body.classList.add('show-touch');
+    window.addEventListener('touchstart',
+      () => document.body.classList.add('show-touch'), { once: true, passive: true });
+
+    // On-screen buttons — pointerdown for zero input latency.
+    this.el('touchPad').querySelectorAll('.tp-btn').forEach(btn => {
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        this.action(btn.dataset.act);
+      });
+    });
+
+    // Swipe / tap gestures on the 3D canvas.
+    const canvas = this.el('scene');
+    let sx = 0, sy = 0, st = 0, moved = false;
+    const H_THRESH = 28, V_THRESH = 28, HARD_THRESH = 110, TAP_MS = 250, TAP_MOVE = 16;
+    canvas.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0];
+      sx = t.clientX; sy = t.clientY; st = Date.now(); moved = false;
+    }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      // Step the piece sideways repeatedly within a single horizontal drag.
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > H_THRESH) {
+        this.action(dx > 0 ? 'right' : 'left');
+        sx = t.clientX; sy = t.clientY;   // re-anchor for the next step
+        moved = true;                     // suppress the tap-rotate on release
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      if (moved) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      const adx = Math.abs(dx), ady = Math.abs(dy), dt = Date.now() - st;
+      if (adx < TAP_MOVE && ady < TAP_MOVE && dt < TAP_MS) { this.action('rotateCW'); return; }
+      if (ady > adx && ady > V_THRESH) {
+        this.action(dy > 0 ? (ady > HARD_THRESH ? 'hard' : 'soft') : 'rotateCW');
+      } else if (adx > H_THRESH) {
+        this.action(dx > 0 ? 'right' : 'left');
+      }
+    }, { passive: true });
+  },
+
+  // Single entry point for every gameplay input (keyboard + touch).
+  // name ∈ left|right|soft|hard|rotateCW|rotateCCW|hold
+  action(name) {
+    if (!this.running || this.paused || !this.game || this.game.over) return;
+    switch (name) {
+      case 'left':       this.game.move(-1); break;
+      case 'right':      this.game.move(1); break;
+      case 'soft':       this.game.softDrop(); this.dropTimer = 0; break;
+      case 'hard':       this.game.hardDrop(); this.dropTimer = 0; break;
+      case 'rotateCW':   this.game.rotate(1); break;
+      case 'rotateCCW':  this.game.rotate(-1); break;
+      case 'hold':       this.game.hold(); break;
+      default: return;
+    }
+    this.syncHud();
+    this.drawPreviews();
+    if (this.game.over) this.endGame();
   },
 
   onKey(e) {
@@ -1075,24 +1214,14 @@ const App = {
     if (k === 'p' || k === 'P') { this.togglePause(); e.preventDefault(); return; }
     if (this.paused || this.game.over) return;
 
-    let acted = true;
-    switch (k) {
-      case 'ArrowLeft':  this.game.move(-1); break;
-      case 'ArrowRight': this.game.move(1); break;
-      case 'ArrowDown':  this.game.softDrop(); this.dropTimer = 0; break;
-      case 'ArrowUp':
-      case 'x': case 'X': this.game.rotate(1); break;
-      case 'z': case 'Z': this.game.rotate(-1); break;
-      case ' ':          this.game.hardDrop(); this.dropTimer = 0; break;
-      case 'c': case 'C': if (this.game.hold()) this.drawPreviews(); break;
-      default: acted = false;
-    }
-    if (acted) {
-      e.preventDefault();
-      this.syncHud();
-      this.drawPreviews();
-      if (this.game.over) this.endGame();
-    }
+    const KEY_ACTIONS = {
+      ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'soft',
+      ArrowUp: 'rotateCW', x: 'rotateCW', X: 'rotateCW',
+      z: 'rotateCCW', Z: 'rotateCCW', ' ': 'hard',
+      c: 'hold', C: 'hold',
+    };
+    const name = KEY_ACTIONS[k];
+    if (name) { e.preventDefault(); this.action(name); }
   },
 
   // -------- main loop --------
@@ -1106,7 +1235,7 @@ const App = {
       const interval = this.game.dropInterval();
       while (this.dropTimer >= interval) {
         this.dropTimer -= interval;
-        const moved = this.game.softDrop(); // also locks if it can't move
+        const moved = this.game.gravityStep(); // also locks if it can't move
         if (!moved) { this.syncHud(); this.drawPreviews(); }
         if (this.game.over) { this.endGame(); break; }
       }

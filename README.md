@@ -6,9 +6,11 @@ A 3D Tetris game rendered with [Three.js](https://threejs.org/), built as a sing
 
 **[rafgonzalez101.github.io/Test2026](https://rafgonzalez101.github.io/Test2026/)**
 
-Runs entirely in the browser — nothing to install.
+Runs entirely in the browser — nothing to install. Playable on desktop (keyboard) and on phones/tablets (touch controls).
 
 ## Controls
+
+### Keyboard
 
 | Key | Action |
 |-----|--------|
@@ -19,6 +21,18 @@ Runs entirely in the browser — nothing to install.
 | **Space** | Hard drop |
 | **C** | Hold piece |
 | **P** | Pause |
+
+### Touch (phones & tablets)
+
+On-screen buttons appear automatically during play on touch devices, with
+swipe gestures on the playfield as a shortcut:
+
+| Gesture | Action |
+|---------|--------|
+| Swipe / drag ← → | Move left / right |
+| Short swipe down | Soft drop |
+| Long swipe down | Hard drop |
+| Tap or swipe up | Rotate clockwise |
 
 ## Features
 

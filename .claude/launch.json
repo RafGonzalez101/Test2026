@@ -4,7 +4,7 @@
     {
       "name": "block3d",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["/Users/rafgonzalez/Documents/Claude/Projects/Projects 2026/RG Project 01/serve.py"],
+      "runtimeArgs": ["${workspaceFolder}/serve.py"],
       "port": 8123
     }
   ]
