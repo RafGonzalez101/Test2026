@@ -4,7 +4,7 @@ A 3D Tetris game rendered with [Three.js](https://threejs.org/), built as a sing
 
 ## ▶️ Play it now
 
-**[rafgonzalez101.github.io/Test2026](https://rafgonzalez101.github.io/Test2026/)**
+**[rafgonzalez101.github.io/Design-Portfolio-2027](https://rafgonzalez101.github.io/Design-Portfolio-2027/)**
 
 Runs entirely in the browser — nothing to install.
 
