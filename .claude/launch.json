@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "block3d",
+      "name": "design-portfolio",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["/Users/rafgonzalez/Documents/Claude/Projects/Projects 2026/RG Project 01/serve.py"],
       "port": 8123
